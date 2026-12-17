@@ -9,12 +9,12 @@ This repository holds two projects from a team of EPFL students. They are submit
 
 ## Team
 
-- Mariia Sierikova, EPFL: [LinkedIn](https://www.linkedin.com/in/mariia-sierikova-7950a224a?utm_source=share_via&utm_content=profile&utm_medium=member_ios)
-- Yasmina Siddiki, EPFL master's graduate: [LinkedIn](https://www.linkedin.com/in/yasmina-siddiki-310746331?utm_source=share_via&utm_content=profile&utm_medium=member_ios)
+- Mariia Sierikova, a current EPFL student: [LinkedIn](https://www.linkedin.com/in/mariia-sierikova-7950a224a?utm_source=share_via&utm_content=profile&utm_medium=member_ios)
+- Yasmina Siddiki, an EPFL master's graduate: [LinkedIn](https://www.linkedin.com/in/yasmina-siddiki-310746331?utm_source=share_via&utm_content=profile&utm_medium=member_ios)
 
 ## Requirements
 
-**1.11-membrane** (Python 3.12; a laptop is enough, no GPU needed)
+**1.11-membrane** (Python 3.12; no GPU needed)
 
     cd 1.11-membrane
     conda env create -f environment.yml

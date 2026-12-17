@@ -276,9 +276,25 @@ choice = logic.model_choice(img, name)
 if which == AUTO:
     lines = detector_for(image_id, px, choice["fold"], img)
     line_from = f"automatic (model trained without TEM {choice['fold']})"
-    note, more = st.columns([5, 1])
-    note.markdown("🟣 **Automatic line.** Check that it follows the membrane; if not, choose "
-                  "*Draw it myself*.")
+    def _edit_automatic(auto_lines=lines, key_lines=lines_key, key_done=f"measured-{image_id}",
+                        key_radio=f"line-{image_id}-{tissue}", tolerance_px=max(2.0, 15.0 / px)):
+        """Hand the automatic line to the drawing editor as a few movable points.
+
+        Each line is reduced with the Douglas-Peucker rule (largest allowed deviation 15 nm), so a
+        line of several hundred points becomes a few dozen that can be dragged by hand."""
+        from skimage.measure import approximate_polygon
+        few = [approximate_polygon(np.asarray(l, float), tolerance_px).round(1).tolist()
+               for l in auto_lines]
+        st.session_state[key_lines] = few      # the points shown in the editor
+        st.session_state[key_done] = few       # and measured at once, nothing to press
+        st.session_state[key_radio] = DRAW     # switch the sidebar to "Draw it myself"
+
+    note, edit, more = st.columns([5, 1.4, 1])
+    note.markdown("🟣 **Automatic line.** Check that it follows the membrane; if not, press "
+                  "*Edit this line* and move its points, or choose *Draw it myself*.")
+    edit.button("Edit this line", on_click=_edit_automatic,
+                help="Opens the line in the drawing editor as a few points you can drag, add or "
+                     "delete. The results are updated when you press Measure.")
     with more.popover("How reliable?"):
         st.markdown(logic.auto_notice(px))
         st.caption(choice["text"])
@@ -416,7 +432,7 @@ def method_tab():
                     "automatic line against the doctor's:")
         st.dataframe([{"image": r["image"], "nm per pixel": r["px_nm"],
                        "doctor (nm)": round(r["matched_doctor"], 1), "app (nm)": round(r["matched_auto"], 1),
-                       "difference (nm)": round(r["matched_diff"], 1), "membrane found (F1)": round(r["f1"], 2),
+                       "difference (nm)": round(r["matched_diff"], 1), "centreline F1 @ 50 nm": round(r["f1"], 2),
                        "random lines further off": f"{100 * r['random_further_share']:.0f}%"}
                       for r in test["rows"]], hide_index=True)
         st.caption("Same stretches of membrane. 'Random lines further off': share of 20 sets of "
@@ -461,7 +477,8 @@ if tissue == BAND:
             a.metric("Band width", f"{np.median(w):.0f} nm", help=HELP["band"], border=True)
             c.metric("Middle half, nm", f"{np.percentile(w, 25):.0f}–{np.percentile(w, 75):.0f}",
                      help=HELP["iqr"], border=True)
-            d.metric("Readable", f"{100 * b['used'].mean():.0f}%", help=HELP["read"], border=True)
+            d.metric("Readable", f"{100 * b['used'].mean():.0f}%", border=True,
+                     help="Share of sampled positions where both edges of the dark band were found.")
             e.metric("Length", f"{len(b['used']) * logic.STEP_NM / 1000:.1f} µm",
                      help=HELP["len"], border=True)
             result_map(rb, found, f"map-{image_id}-band")
@@ -563,6 +580,10 @@ if tab_mask.open:          # only the open tab is computed
             filled = proto.measured_mask(filled_r, img.shape) & ~shown
             shown = shown | filled
         theirs, ours = proto.side_by_side(img, shown, expert, px, box, filled)
+        if theirs is not None:      # the doctor's band is on screen: a later comparison is not blind
+            st.session_state[f"seen-{image_id}"] = True
+        st.caption("Smoothing and gap filling change only the picture. The overlap score and the "
+                   "PNG export use the original measured mask.")
         left, right = st.columns(2)
         if theirs is not None:
             left.markdown("**Doctor's painted band**",
@@ -661,6 +682,8 @@ def compare_own():
              help="A 25 nm sideways shift of a line alone moved the median by up to 30 nm, so a "
                   "difference of 30 nm or less does not show that either line is wrong.")
     st.pyplot(logic.compare_figure(expert, res))
+    st.caption("These medians describe the whole lines traced, which may cover different stretches "
+               "of membrane; their difference is not necessarily a measurement error.")
 
 
 if tab_cmp.open:          # only the open tab is computed

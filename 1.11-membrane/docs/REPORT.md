@@ -1,6 +1,6 @@
 # Task 1.11: basement membrane in lung TEM. Report
 
-All numbers are taken from files in `results/`. Figures with legends are in `results/figures_final/FIGURES.md`.
+All numbers are taken from files in `results/`. Figures with legends are in `figures/FIGURES.md`.
 
 ## 1. What the challenge asks
 1. Detect basement membranes reliably.
@@ -10,6 +10,21 @@ All numbers are taken from files in `results/`. Figures with legends are in `res
 5. Possibly discover morphological patterns not described before.
 
 ## 2. What we can do today
+
+### Final status (December 2026)
+
+| Objective | Status | Achievement |
+|---|---|---|
+| Automatic detection | Partly achieved | U-Net centreline, mean F1 0.721 at 50 nm in cross-validation; held-out F1 0.64, 0.93, 0.58 |
+| Pixel-level segmentation | Prototype | Region reconstructed between the measured dark boundaries |
+| Thickness | Partly achieved | Inter-boundary separation in nm (not shown equivalent to anatomical thickness) |
+| Continuity | Partly achieved | Unreadable stretches identified and flagged |
+| Interruptions | Partly achieved | Finds 38-68% of simulated 500 nm gaps, flags 8-12% of intact stretches |
+| Irregularities | Achieved | Local widening and narrowing relative to the same membrane |
+| New patterns | Exploratory | No new biological pattern established |
+
+### Early status (historical, kept for the record; superseded by the table above)
+
 
 | # | Status | Number | Source |
 |---|---|---|---|
@@ -105,7 +120,7 @@ They are in `experiments/` and `archive/`; see `experiments/README.md` for how t
 | `fig_final.py 01`…`06` | results files above | `figures_final/0N_*.png`, `figure_numbers.txt` | not measured |
 
 ## 8. Data provenance
-- **Source:** NOMAD upload for challenge 1.12 "AI-Powered Basement Membrane Segmentation and Quantification" (Charité – Universitätsmedizin Berlin; contact Sara Timm). NOMAD project ID: not found in the downloaded files. Licence: not stated in the downloaded files.
+- **Source:** NOMAD upload (listed there as challenge 1.12; our task is 1.11) "AI-Powered Basement Membrane Segmentation and Quantification" (Charité – Universitätsmedizin Berlin; contact Sara Timm). NOMAD project ID: not found in the downloaded files. Licence: not stated in the downloaded files.
 - **Images used:**
   - TEM with mask: 05, 11, 17, 26, 28, 38, 39, 44, 46 (`Os80_IIb_NN_Basallamina.nxs`; 28 is spelled `Basallmina`). The mask was taken from these files and the image from the clean `Os80_IIb_NN.nxs`.
   - SBF-SEM: `03_Image_sequence_sorted_Hackathon0031_Basalamina.nxs`.
@@ -325,12 +340,12 @@ Numbers: `results/detector_v5_results.csv`; verdicts: `results/detector_v5_outco
 ## Mask width vs structure (2026-12-17) - G10 not fired, test weak
 - `narrow_wide_v1.py`: narrow vs wide third within each TRAIN image; trough distance larger by > 20 nm on 1 of 5 (needed 3). Widths differ only 2-7 nm within an image.
 - After the test: the width is a brush of 13 or 26 image pixels (9 on 05); 3.3x = 2 (brush) x 1.63 (pixel size).
-- "Troughs at -50/+55 for narrow and wide" does not reproduce: the widest quarter has a flat floor (lowest at -90/+104). `profile_all.csv` and `narrow_vs_wide.png` regenerated (values at +/-70, 150 nm moved by up to 8 grey). CLAUDE.md updated (approved); see `results/figures_final/report_narrow_wide.md`.
+- "Troughs at -50/+55 for narrow and wide" does not reproduce: the widest quarter has a flat floor (lowest at -90/+104). `profile_all.csv` and `narrow_vs_wide.png` regenerated (values at +/-70, 150 nm moved by up to 8 grey). CLAUDE.md updated (approved); see `figures/report_narrow_wide.md`.
 
 ## Figure 1: one side per centre-line piece (2026-12-17)
 - Figure 1's orientation (`sens_window.py`, also `profile_all.py`) now follows `app/core.py`: majority per mask piece. Applied to all images, TEST 39/44/46 included; nothing tuned after seeing them.
 - Trough distance 3.38 nm: 118 -> 116 nm; 5.51 nm: 98 -> 104 nm (gap to Figure 4 37 -> 31 nm). Depths 19.6/15.9 -> 19.1/15.1 and 8.6/11.0 -> 10.3/9.6. Averaged troughs need not equal the per-profile median.
-- Figures 2, 4, 5 numbers and `separation_ruleb.csv` unchanged. Table: `results/figures_final/orientation_change.md`. Renamed 13_app_recenter.png -> 16_app_recenter.png. `verify_core` re-run: CSV identical to app_core.
+- Figures 2, 4, 5 numbers and `separation_ruleb.csv` unchanged. Table: `figures/orientation_change.md`. Renamed 13_app_recenter.png -> 16_app_recenter.png. `verify_core` re-run: CSV identical to app_core.
 
 ## Traced length (2026-12-16/17, expert lines, TRAIN) - no minimum found
 - `traced_length_v1.py`: median of every sub-stretch of 0.5-8 um; 5th-95th percentile within +/-5 nm of the whole line was not reached (TEM 17 only at 8 of 10.5 um, not informative).

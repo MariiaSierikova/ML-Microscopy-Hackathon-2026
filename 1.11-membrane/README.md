@@ -1,313 +1,374 @@
-# LaminaCaliper
+# LaminaCaliper — Task 1.11: Basement membrane analysis
 
-**Measuring the alveolar basement membrane in lung electron microscopy, in nanometres.**
+**Automatic membrane localisation and quantitative measurement in transmission electron microscopy (TEM) images.**
 
-In a transmission electron microscope (TEM) image of lung tissue, the barrier
-between an air sac and a capillary shows up as two dark lines with a brighter
-gap between them. How far apart those lines sit is a number pathologists care
-about: it thickens in fibrosis and in diabetes. Today that number is obtained
-by hand, a few measurements per case.
+LaminaCaliper is a research prototype for analysing basement membranes in electron micrographs. In the lung TEM images studied here, the annotated regions typically contain two dark boundaries separated by a brighter band. The tool locates these regions, measures the distance between the boundaries in nanometres, and highlights stretches that may deserve closer inspection.
 
-LaminaCaliper does two things:
+The approach separates two distinct problems:
 
-1. **Finds** the membrane in the image (a small neural network).
-2. **Measures** the distance between the two dark lines along it, thousands of
-   times per image, with a rule that is not trained on anything.
+- **Localisation:** a small U-Net proposes a membrane centreline. An expert annotation or a manually drawn centreline can also be used.
+- **Measurement:** a deterministic, non-trained algorithm analyses intensity profiles perpendicular to the centreline and estimates the separation between the two dark boundaries.
 
-It is a hackathon prototype, not a medical device. Read
-[What this does not do](#what-this-does-not-do) before trusting a number.
+![Annotated lung TEM image and transverse intensity profiles for different native pixel sizes](figures/01_structure_is_real.png)
 
----
+**Figure 1.** An example of an expert-annotated membrane region and the intensity profiles observed across the annotated regions at different pixel sizes. The two dark minima are visible in the finer images. The coarsest image (15.61 nm/px) does not reliably resolve this structure.
 
-## Table of contents
+![Pipeline: where to measure is decided by the network, what is measured by a calibrated rule](figures/pipeline.png)
 
-- [What you get](#what-you-get)
-- [Install](#install)
+**Pipeline.** The network, an expert annotation or a manual tracing gives the centreline; a transparent, calibrated rule then measures the separation, and every position is marked as accepted or rejected.
+
+> **Important:** The measured quantity is the apparent centre-to-centre distance between two dark boundaries, referred to throughout this project as **separation**. Its equivalence to anatomical basement membrane thickness has not been established. This is a research prototype, not a diagnostic device.
+
+## Contents
+
+- [What the tool provides](#what-the-tool-provides)
+- [Install and run](#install-and-run)
 - [Getting the data](#getting-the-data)
-- [Run the app](#run-the-app)
-- [Try each feature](#try-each-feature)
-- [The formulas](#the-formulas)
-- [How it was tested](#how-it-was-tested)
-- [Repository layout](#repository-layout)
-- [About `archive/`](#about-archive)
-- [What this does not do](#what-this-does-not-do)
+- [Using the application](#using-the-application)
+- [Measurement and evaluation methods](#measurement-and-evaluation-methods)
+- [Validation and results](#validation-and-results)
+- [Limitations](#limitations)
+- [Repository structure](#repository-structure)
+- [Licence](#licence)
 
----
+## What the tool provides
 
-## What you get
+| Feature | Description |
+| --- | --- |
+| Automatic localisation | A small U-Net proposes a membrane centreline for lung TEM images. |
+| Manual or expert localisation | Draw a centreline manually or use the centreline extracted from an available expert annotation. |
+| Quantitative measurement | Estimate inter-boundary separation at regularly spaced positions along the selected line, calibrated in nanometres. |
+| Measurement statistics | Median, arithmetic mean, harmonic mean, standard deviation and interquartile range for accepted measurements. |
+| Quality assessment | Identify unreadable positions, locally increased or decreased separation, and possible structural interruptions. |
+| Pixel-level mask | Reconstruct the region between the measured dark boundaries and compare it with the expert's annotation, where available. |
+| Method comparison | Visualise the U-Net, ridge-filter method, hybrid method and expert reference centreline. |
+| Export | Download individual lung measurements as CSV, the measured mask as PNG, and a one-page report as PDF or PNG. |
+| Custom images | Load supported image formats and provide the pixel size or calibrate it using a scale bar. |
+| Experimental one-band mode | Measure the width of a single dark band, illustrated on one kidney TEM image. |
 
-| | |
-|---|---|
-| **Automatic detection** | A small U-Net proposes the membrane centreline; you can drag the points to correct it |
-| **Nanometre measurement** | Separation measured at every position along the line, at the image's native pixel size |
-| **Three averages** | Median, arithmetic and harmonic mean, each with the formula shown on hover |
-| **Quality flags** | Each measurement is coloured by what the profile looked like, so a bad reading is visible, not hidden |
-| **Method comparison** | Neural network vs. ridge filter vs. hybrid vs. the expert's own line, side by side |
-| **One-page report** | A printable fingerprint of the image, as PDF |
-| **Your own file** | Load a TIF and calibrate it from its scale bar |
+### Relation to the hackathon objectives
 
----
+| Objective | Current achievement |
+| --- | --- |
+| Automatic detection | A U-Net proposes membrane centrelines, with variable performance across images. |
+| Pixel-level segmentation | A measurement-derived mask is generated; its anatomical accuracy remains unvalidated. |
+| Thickness quantification | Inter-boundary separation is estimated in nanometres; equivalence to anatomical thickness is not established. |
+| Continuity and interruptions | Unreadable and structurally unusual stretches are flagged, but true interruptions cannot be reliably distinguished from measurement failures. |
+| Structural irregularities | Local deviations from the median separation of the selected membrane are visualised. |
+| New morphological patterns | Exploratory analyses were performed; no new biological pattern was conclusively established. |
 
-## Install
+## Install and run
+
+From the root of the hackathon repository, enter the project directory:
 
 ```bash
+cd 1.11-membrane
 conda env create -f environment.yml
 conda activate lamina
 ```
 
-The project runs on a laptop. There is no NVIDIA GPU anywhere in it — the
-network was trained on an Apple M1 Pro (MPS).
+The detector was trained on an Apple M1 Pro using MPS. Inference can run on a laptop without an NVIDIA GPU.
 
----
+Follow the data setup below to use the example images, then launch the application from the project directory:
+
+```bash
+python -m streamlit run app/app.py
+```
+
+Open [http://localhost:8501](http://localhost:8501) in your browser.
 
 ## Getting the data
 
-The images are **not** in this repository. They are the public NOMAD lung TEM
-dataset ([files on NOMAD](https://nomad.physik.hu-berlin.de/projects/NE1mfyAZTMGXYMzBg_bhCQ/files)).
-Download it, then point the app at your copy:
+The original microscopy images are **not included** in this repository. They are available through the [NOMAD dataset](https://nomad.physik.hu-berlin.de/projects/NE1mfyAZTMGXYMzBg_bhCQ/files).
+
+Download the dataset and point the application at the directory containing the NOMAD folder.
+
+**macOS/Linux:**
 
 ```bash
-export LAMINA_DATA=/path/to/the/folder/that/contains/NOMAD
+export LAMINA_DATA=/path/to/data
 ```
 
-The folder must look like this:
+**Windows PowerShell:**
 
+```powershell
+$env:LAMINA_DATA = "C:\path\to\data"
 ```
-$LAMINA_DATA/
+
+The directory should have the following structure:
+
+```text
+data/
 └── NOMAD/
-    ├── TEM_nxs_files/      Os80_IIb_11.nxs, Os80_IIb_11_Basallamina.nxs, ...
+    ├── TEM_nxs_files/
+    │   ├── Os80_IIb_11.nxs
+    │   ├── Os80_IIb_11_Basallamina.nxs
+    │   └── ...
     └── SEM_nxs_files/
 ```
 
-If `LAMINA_DATA` is not set, the app looks in `./data/`. Without the data the
-app still starts, and you can use **My file** with your own image.
+If `LAMINA_DATA` is not set, the application looks for the dataset in `./data/`. Without the example dataset, the application can still be used with your own image via **My file**.
 
-**A note on the dataset.** The pixel size is *not* the same in every image, and
-the table in the dataset's own README is wrong about this — the per-file axes
-are authoritative. Image 05 is 15.61 nm/px; images 11, 28, 38, 39 are
-5.51 nm/px; images 17, 26, 44, 46 are 3.38 nm/px. Every number this tool
-reports is computed at the image's own pixel size and is never pooled across
-pixel sizes.
+The optional mouse kidney example is from the Wellcome collection (B0008764, CC BY 4.0). It requires the corresponding image in the data directory; the prepared example uses AI-assisted traces, not expert annotations.
 
----
+### Image calibration
 
-## Run the app
+The native pixel size differs across the supplied TEM images. Calibration is obtained from the individual NeXus image axes rather than assuming a common pixel size from the dataset documentation.
 
-Run everything from the project folder (the one that contains `app/`, `src/` and this README; in the hackathon repository it is `1.11-membrane/`):
+| Native pixel size (nm/px) | TEM image IDs |
+| ---: | --- |
+| 3.38 | 17, 26, 44, 46 |
+| 5.51 | 11, 28, 38, 39 |
+| 15.61 | 05 |
+
+The coarsest image (TEM 05) was excluded from detector development and evaluation because the boundaries could not be resolved reliably. The SBF-SEM image was also unsuitable for the two-boundary measurement procedure.
+
+Detection operates on a common working grid, whereas the measurement uses each image's native calibration. Separation results from different native pixel-size groups are reported separately because they are sensitive to spatial resolution.
+
+## Using the application
+
+The application follows four steps in the sidebar:
+
+1. **Tissue:** select Lung for the two-boundary method, or Kidney or other for the experimental single-dark-band method.
+2. **Image:** select an example or upload a NeXus, TIF, PNG or JPG image.
+3. **Scale:** use the NeXus metadata, enter a known pixel size, or select the two ends of the scale bar and enter its labelled length.
+4. **Membrane line:** use the automatic proposal, the expert marking (if available), or draw your own centreline.
+
+Inspect the automatic proposal before interpreting the measurements. If the automatic line does not follow the desired membrane, press **Edit this line** to move, add or delete its points, or choose **Draw it myself** to trace it from scratch. After editing, press **Measure** to update the results.
+
+### Results tabs
+
+- **Summary:** median separation, interquartile range, readable fraction, approximate evaluated length and an annotated image showing regions of interest.
+- **Measurements:** individual measurements, intensity profiles at selected locations, summary statistics and CSV export (lung mode).
+- **Mask:** the reconstructed region between the detected dark boundaries and, if available, the expert's painted annotation. Smoothing and gap filling are optional display-only operations; Dice and PNG export refer to the original measured mask.
+- **Report:** a one-page summary that can be exported as PDF or PNG.
+- **Compare:** overlay the available localisation methods in lung mode, or compare your own tracing with the expert's tracing when an annotation is available.
+- **Method & tests:** an explanation of the measurement procedure, validation and limitations.
+
+### Interpreting the colour-coded map
+
+| Colour | Meaning |
+| --- | --- |
+| White | No local deviation flagged |
+| Red | Locally increased separation |
+| Blue | Locally decreased separation |
+| Violet | Possible structural interruption (lung mode only) |
+| Black | Measurement unavailable |
+
+In lung mode, the wider and narrower flags refer to sustained local deviations relative to the median of the selected membrane, not to a population reference interval. The flagging procedure uses a local median over 300 nm and thresholds of ±25%, with stretches of at least 500 nm listed for inspection.
+
+A possible interruption indicates an unusual local intensity profile, not a confirmed anatomical break. An unflagged stretch is not necessarily normal or continuous.
+
+## Measurement and evaluation methods
+
+### 1. Inter-boundary separation
+
+For the lung method, intensity profiles are sampled along the local normal to the centreline at positions spaced 25 nm apart. The native image calibration is used and the transverse profiles are represented on a 1 nm interpolation grid. Interpolation enables sub-pixel localisation but does not increase the physical resolution of the original image.
+
+For each profile:
+
+1. Smooth a copy of the profile to locate candidate dark minima.
+2. On each side of the centreline, search from 10 to 150 nm for the nearest local minimum meeting the noise-based depth criterion (3 times the estimated noise).
+3. Estimate the position of each boundary by fitting a Gaussian dip to the intensity samples around the candidate minimum, with the baseline fixed at the maximum intensity between the two lines.
+
+The Gaussian dip model is:
+
+```math
+I(x) = B - D \exp\left[-\frac{(x-\mu)^2}{2w^2}\right]
+```
+
+The separation is calculated as:
+
+```math
+s_i = \mu_{R,i} - \mu_{L,i}
+```
+
+A measurement is rejected if the required boundaries cannot be identified, the fits fail, or the depth criterion is not met. Rejected positions are retained as unavailable rather than being silently removed from the quality assessment.
+
+![Distribution of measured separation by native pixel size](figures/04_thickness.png)
+
+**Figure 2.** Exploratory distributions of accepted separations for the two finer pixel-size groups. The group medians are approximately 117 and 135 nm. Each group contains four images; the individual profiles are not independent biological observations. These descriptive results include images later used for held-out detector evaluation and are not a separate test of the detector.
+
+### 2. Summary statistics
+
+For the n accepted separations, the application reports:
+
+```math
+M = \operatorname{median}(s_1,\ldots,s_n)
+```
+
+```math
+A = \frac{1}{n}\sum_{i=1}^{n}s_i
+```
+
+```math
+H = \frac{n}{\sum_{i=1}^{n}1/s_i}
+```
+
+- The **median** is a robust summary of the measured separation and is the primary reported value.
+- The **arithmetic mean** describes the average separation and is more sensitive to large values.
+- The **harmonic mean** is particularly sensitive to small values. It is relevant to simplified parallel diffusion models, in which local conductance is inversely proportional to barrier thickness. However, the measured separation is not necessarily the complete physiological diffusion distance.
+- The **interquartile range (P25–P75)** and **standard deviation** describe the variation among accepted positions, not uncertainty between patients.
+
+An erroneously small fitted separation can substantially distort the harmonic mean, and rejected measurements may introduce selection bias. These effects were observed in the exploratory analysis and should be considered when interpreting the results.
+
+### 3. Centreline detection
+
+The primary localisation metric is **centreline F1 at a physical tolerance of 50 nm**, rather than pixel accuracy. The expert's annotation is a painted band of approximately fixed width along a stroke; its width depends partly on the annotation brush settings.
+
+- **Precision:** fraction of predicted centreline points within 50 nm of the expert reference centreline.
+- **Recall:** fraction of expert centreline points within 50 nm of a predicted centreline point.
+
+```math
+F_1 = \frac{2PR}{P+R}
+```
+
+F1 is not the percentage of membrane found. Recall describes coverage of the expert reference, while precision describes agreement of the predicted points with that reference. The expert annotations may not cover every membrane in an image.
+
+Pixel accuracy is not a useful primary metric in this setting because the annotated membrane occupies only a small fraction of each image.
+
+### 4. Pixel-level mask
+
+A binary mask is reconstructed between the two fitted boundary positions along the selected centreline. Mask overlap with the expert's painted annotation is described by the Dice coefficient:
+
+```math
+\mathrm{Dice}(A,B)=\frac{2|A\cap B|}{|A|+|B|}
+```
+
+Here, A is the measured mask and B is the expert's painted annotation. This is a measure of overlap, not an independent validation of anatomical thickness: the painted band's width reflects the annotation brush and may differ from the measured region.
+
+## Validation and results
+
+Validation separates **measurement performance** on controlled synthetic profiles from **localisation performance** on real TEM images.
+
+### 1. Synthetic measurement validation
+
+Synthetic profiles and images were generated with prescribed boundary separations to evaluate the non-trained measurement algorithm.
+
+Under controlled conditions, the median separation bias was below 1 nm. Individual errors were larger, particularly for faint boundaries and textured images. The fitted uncertainties also showed undercoverage on textured simulated images, so they should not be interpreted as fully calibrated measurement uncertainties.
+
+![Synthetic profile validation](figures/02_validated_1d.png)
+
+**Figure 3.** Measurement validation with synthetic intensity profiles of known separation. This evaluates the ruler under controlled conditions, independently of automatic membrane localisation.
+
+### 2. Detector development and evaluation
+
+Eight annotated TEM images were retained for detector development and evaluation:
+
+| Dataset | TEM image IDs | Number of images |
+| --- | --- | ---: |
+| Development / cross-validation | 11, 17, 26, 28, 38 | 5 |
+| Held-out detector evaluation | 39, 44, 46 | 3 |
+
+The development set was used for leave-one-image-out cross-validation. The three held-out images were excluded from model training and were evaluated with frozen detector configurations. They were included in earlier exploratory measurement analyses and prior detector evaluations, so the final results should not be interpreted as an independent external prospective validation.
+
+The deployed U-Net variant achieved a mean centreline F1 of **0.721** at 50 nm during leave-one-image-out cross-validation. A second, non-deployed experimental variant achieved 0.738.
+
+### 3. Final held-out evaluation
+
+The table below reports the results from the final frozen application configuration.
+
+| Metric | TEM 39 | TEM 44 | TEM 46 |
+| --- | ---: | ---: | ---: |
+| Native pixel size (nm/px) | 5.51 | 3.38 | 3.38 |
+| Centreline F1 @ 50 nm | 0.640 | 0.933 | 0.579 |
+| Precision (%) | 74.1 | 98.5 | 74.3 |
+| Recall (%) | 56.3 | 88.7 | 47.4 |
+| Expert median on matched stretches (nm) | 136.8 | 119.3 | 120.1 |
+| Automatic median on matched stretches (nm) | 141.2 | 121.7 | 115.6 |
+| Matched-stretch difference (nm) | +4.4 | +2.4 | −4.5 |
+| Expert median along whole reference line (nm) | 142.5 | 122.9 | 126.8 |
+| Automatic median along whole predicted line (nm) | 140.7 | 122.8 | 117.4 |
+| Whole-line difference (nm) | −1.8 | −0.03 | −9.4 |
+| Matched length (µm) | 11.95 | 16.78 | 5.35 |
+| Random-line trials with larger absolute disagreement (%) | 100 | 100 | 70 |
+
+Source: [final evaluation CSV](results/test_final/test_final.csv) and [JSON](results/test_final/test_final.json). Differences are calculated as automatic minus expert using unrounded values.
+
+**Interpretation.** On matched stretches, measurements derived from automatic and expert centrelines agreed within 5 nm. This assesses agreement between two ways of placing the centreline, not absolute measurement accuracy against an independent physical thickness reference.
+
+Whole-line results also depend on which stretches were detected or selected. The detector performed particularly well on TEM 44, whereas recall on TEM 46 was below 50%. The random-line control (20 trials per image) was less convincing on TEM 46, where 30% of trials performed at least as well as the automatic line according to the median-agreement metric.
+
+### 4. Comparison with alternative approaches
+
+| Method | Development-set result |
+| --- | --- |
+| Deployed U-Net | Mean centreline F1 @ 50 nm = 0.721 |
+| Ridge filter with fitted geometric parameters | Mean centreline F1 @ 50 nm = 0.215 |
+| Hybrid (U-Net + ridge filter) | No improvement on the five development images |
+
+![Ridge-filter localisation and comparison with U-Net reference scores](figures/figure22_method_vs_model.png)
+
+**Figure 4.** Ridge-filter performance on held-out development images, with reference scores for an earlier U-Net baseline (0.530) and the best experimental variant (0.738). The current application uses the variant with mean F1 of 0.721.
+
+Early rule-based detectors produced large numbers of false detections because the two-boundary intensity pattern is not specific to the basement membrane. This motivated the use of a neural network for localisation and a separate deterministic procedure for measurement.
+
+The unsuccessful approaches and exploratory results are documented in the [scientific report](docs/REPORT.md). Not all intermediate output files are distributed in this repository.
+
+### 5. Continuity and experimental kidney analysis
+
+The interruption flag detected approximately 38–68% of simulated 500 nm erased stretches and also flagged 8–12% of intact stretches. This demonstrates partial sensitivity under the tested conditions, rather than reliable identification of true anatomical gaps.
+
+In addition, the single-dark-band method was tested on synthetic images and illustrated on one mouse kidney TEM image. This is an experimental proof of concept, based on AI-assisted tracing without an expert reference. It measures dark-band width rather than the lung inter-boundary separation; these quantities should not be compared directly.
+
+### Reproduce the core measurement check
+
+From the project directory, with the dataset available:
+
+**macOS/Linux:**
 
 ```bash
-streamlit run app/app.py
+PYTHONPATH=app:src python app/verify_core.py
 ```
 
-It opens at `http://localhost:8501`.
+**Windows PowerShell:**
 
----
-
-## Try each feature
-
-1. **Measure a line.** Pick an image, click along the membrane, read the
-   Summary tab. The big number is the median separation.
-2. **Find it automatically.** Press *Find the membrane automatically*. The
-   network proposes a centreline; drag any point to correct it. On a
-   2048×2048 image this takes 1–3 seconds.
-3. **Compare the line finders.** The Compare tab draws four lines on the same
-   image: the neural network, a ridge filter, a hybrid of the two, and the
-   expert's own tracing (green dashed). There is also a blind mode that hides
-   which is which.
-4. **The mask.** See the measured membrane width against the width of the
-   expert's brush stroke — these are different things, and the tab shows why.
-5. **The report.** One page per image, with the number, the quality flags and
-   the scale bar. Download as PDF.
-6. **Your own file.** Load a TIF, draw along its scale bar, type what the bar
-   says in nanometres, and the tool calibrates itself.
-
----
-
-## The formulas
-
-### Separation
-
-At each position along the membrane the tool takes the raw brightness profile
-**along the normal** to the straightened centreline, on a 1 nm grid.
-
-1. **Choose the line on each side.** Smooth a copy of the profile (Gaussian,
-   sigma = 1 pixel). On each side, 10-150 nm from the centre, take the local
-   minimum *closest to the centre* that is deeper than `3·σ_noise`.
-2. **Locate it below one pixel.** Fit a Gaussian dip to the raw samples around
-   that minimum, with the baseline `B` fixed at the brightest value between the
-   two lines:
-
-```
-    I(x) = B − D · exp( −(x − µ)² / (2w²) )
+```powershell
+$env:PYTHONPATH = "app;src"
+python app/verify_core.py
 ```
 
-3. **Subtract the two centres.**
+See the [scientific report](docs/REPORT.md) for further experimental descriptions and validation details.
 
-```
-    s = µ_right − µ_left        (nm)
-```
+## Limitations
 
-A position is rejected, and coloured accordingly, if a line is missing,
-shallower than `3·σ_noise`, or the fit fails.
+- **Physical interpretation:** the measured inter-boundary separation has not been established as true basement membrane thickness. The anatomical identity of the two dark boundaries remains uncertain.
+- **Section orientation:** the algorithm accounts for the local in-plane centreline orientation but does not correct for oblique sectioning out of the image plane.
+- **Spatial resolution:** separations depend on native pixel size. Comparisons across pixel sizes require caution; the coarsest image could not be measured reliably.
+- **Limited data:** only five images from one dataset were available for detector development. Generalisation to other microscopes, stains, laboratories and diseases remains untested.
+- **Reference annotations:** a single expert's painted annotations are not an independent physical reference for thickness, and there is no second observer to assess inter-observer variability.
+- **Measurement selection:** rejected locations may differ systematically from accepted ones. The reported distribution describes accepted positions along the selected lines.
+- **Spatial dependence:** neighbouring profiles are correlated. The large number of sampled positions does not imply a large number of independent biological samples.
+- **Continuity and irregularity:** the flags are prompts for visual inspection. Unreadable positions are not necessarily true breaks, and readable positions are not proof of membrane presence. Relative width flags are not diagnostic thresholds.
+- **Kidney and other tissues:** the experimental one-band method is not validated for clinical use or for generalisation to other organs.
+- **Clinical use:** LaminaCaliper has not been validated against clinical outcomes and is not intended for diagnosis.
 
-This is the quantity reported everywhere in the tool. It is deliberately
-**not** called "thickness": it is the distance between the centres of the two
-dark boundaries, which is a defined geometric quantity, whereas "thickness"
-in the literature means several different things depending on the convention.
+## Repository structure
 
-Measuring along the normal
-to the straightened centreline fixes the **in-plane** geometry. It does *not*
-correct for the membrane being tilted out of the section plane — see
-[What this does not do](#what-this-does-not-do).
-
-### The three averages
-
-For `n` accepted measurements `s₁ … sₙ` along one membrane:
-
-```
-    median           = middle value of the sorted sᵢ
-
-    arithmetic mean  = (1/n) · Σ sᵢ
-
-    harmonic mean    = n / Σ (1/sᵢ)
-```
-
-All three are shown, because they answer different questions. The **harmonic**
-mean is the one that matters for gas exchange: diffusion resistance adds as
-`1/s`, so a few very thin places dominate the physiology (Weibel & Knight,
-1964). The **median** is the robust summary and is what the big number shows.
-The **arithmetic** mean is what most papers quote, which is why it is here at
-all. They differ by 10–30 nm on real images — that gap *is* a result, not noise.
-
-### Centreline F1 (how the detector is scored)
-
-The expert's annotation is a brush stroke, not a line, so overlap scores are
-dominated by the brush width setting. Instead the detector is scored on how
-well its **centreline** follows the expert's centreline, with a tolerance of
-50 nm:
-
-```
-    precision = (predicted points within 50 nm of an expert point) / (all predicted points)
-    recall    = (expert points within 50 nm of a predicted point) / (all expert points)
-
-    F1        = 2 · precision · recall / (precision + recall)
+```text
+1.11-membrane/
+├── app/             # Streamlit interface and measurement workflow
+├── src/             # Core analysis and supporting modules
+├── experiments/     # Experimental analysis scripts
+├── archive/         # Earlier and unsuccessful approaches
+├── models/          # Detector checkpoints
+├── figures/         # Selected project figures
+├── results/         # Stored numerical results and supporting runtime files
+├── docs/            # Report, presentation, video script and literature notes
+├── tests/           # Verification-related files
+├── environment.yml
+└── README.md
 ```
 
-### Dice (shown in the Mask tab only)
+Further documentation:
 
-```
-    Dice = 2 · |A ∩ B| / (|A| + |B|)
-```
-
-where `A` is the predicted region and `B` the expert's. **Accuracy is never
-reported anywhere in this project**: the annotation covers about 1.5% of an
-image, a 68:1 class imbalance, so a model that predicts "no membrane"
-everywhere would score 98.5% accuracy and be useless.
-
----
-
-## How it was tested
-
-Eight annotated TEM images are used (image 05, about three times coarser, is
-excluded). They were split **once**, before the final detector was trained, and the split never changed:
-
-| | images |
-|---|---|
-| TRAIN | 11, 17, 26, 28, 38 |
-| TEST | 39, 44, 46 |
-
-The test images chose nothing — no threshold, no architecture, no stopping
-point. They were looked at once, at the end.
-
-**The measurement is not trained.** It is validated against synthetic images
-whose true separation we set ourselves; the error there is under 1 nm.
-
-**The detector is trained**, leave-one-image-out across the five training
-images, so no fold ever saw the image it was scored on. Centreline F1 at 50 nm
-was 0.721.
-
-**On the three unseen images** the app's number differed from the expert's by
-**+4.4, +2.4 and −4.5 nm** on the same stretches of membrane. As a control,
-randomly placed lines were run on the same images: the real line was closer to
-the expert in 100%, 100% and 70% of trials. The 70% on image 46 is honest and
-is stated in the tool itself — on that image, random placement does nearly as
-well, so the agreement there is weak evidence.
-
-Each experiment had its acceptance criteria **written to a JSON file before the
-run**, so a result could fail. Several did — see `archive/` and `docs/REPORT.md`.
-
-Run the test yourself:
-
-```bash
-LAMINA_DATA=/path/to/data PYTHONPATH=app:src python app/verify_core.py
-```
-
----
-
-## Repository layout
-
-```
-app/           the Streamlit application
-src/           the analysis modules the app imports (measurement, profiles, metrics)
-experiments/   one script per finding reported in docs/REPORT.md
-archive/       earlier attempts that did not work — see below
-models/        the five detector checkpoints the app loads (one per fold)
-figures/       the figures referenced in the docs
-results/       the small reference files the app reads at run time
-docs/          the full report, the presentation script, the literature notes
-tests/         how to run the verification
-```
-
-To import the modules outside the app:
-
-```bash
-PYTHONPATH=app:src python your_script.py
-```
-
----
-
-## About `archive/`
-
-The 44 scripts in `archive/` are **not junk, and they are not dead weight** —
-they are the record of how the working version was reached, and most of this
-project's honest findings are in them. A few examples:
-
-- `detector_v3.py`, `detector_v4.py` — small, transparent models on named
-  features. They failed: 77–95% of the length they detected was not membrane.
-- `detector.py`, `detector_v2.py` — the first attempt used no learning at all,
-  just the two-line signature. It failed for a reason worth knowing: that
-  signature also describes *any* pair of neighbouring cell boundaries, and lung
-  tissue is full of them. 94–95% of the detected length was false.
-- `hybrid_v1.py` — combining the detector with the ridge filter. It was not
-  better on any of the five images: a bracketing ridge pair exists at only
-  12–26% of positions.
-- `third_line_v1.py` — testing whether a third dark line (the lamina densa)
-  sits between the two. It is not there: random places showed the same dip as
-  often as the expert's line did.
-
-We tried the simple thing first, measured why it failed, and only then used
-learning. The failures are why the final design looks the way it does.
-
----
-
-## What this does not do
-
-- **It does not correct for oblique sectioning.** If the membrane is tilted
-  relative to the section plane, every measurement — ours and the published
-  ones — reads too large. Our measurement fixes the in-plane geometry only.
-- **It was trained on five images from one dataset.** Nothing here says it
-  transfers to another microscope, another stain, or another laboratory.
-- **The expert's annotation is one person's brush stroke.** There is no second
-  annotator, so we cannot separate our error from their variability.
-- **The kidney tab is a demonstration**, on one image traced by an AI
-  assistant, with no expert involved. It shows the method is not lung-specific.
-  It is not evidence about kidneys.
-- **It is not a diagnostic tool** and has not been validated against any
-  clinical outcome.
-
----
+- [Scientific report and experimental history](docs/REPORT.md)
+- [Presentation and demo guide](docs/PRESENTATION.md)
+- [Two-minute video script](docs/VIDEO_2MIN.md)
+- [Literature notes](docs/literature_valency.md)
+- [Selected figures](figures/)
+- [Stored results](results/)
 
 ## Licence
 
-See [LICENSE](LICENSE). The NOMAD dataset is not included and carries its own
-terms.
+See [LICENSE](LICENSE) for the project licence. The original NOMAD dataset is not distributed with this repository and is subject to its own terms.

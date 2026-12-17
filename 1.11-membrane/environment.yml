@@ -13,4 +13,6 @@ dependencies:
   - pillow
   - joblib
   - pytorch           # CPU / Apple MPS is enough; no NVIDIA GPU needed
-  - streamlit
+  - pip
+  - pip:
+      - streamlit>=1.68   # the app uses recent Streamlit features

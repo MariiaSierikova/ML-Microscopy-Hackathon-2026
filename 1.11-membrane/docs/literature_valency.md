@@ -282,9 +282,6 @@ number with no citation behind it), after 16.
 
 ## Still open
 
-- ~~Weynand 1999 full text~~ **obtained 2026-12-16** (PDF supplied by Mariia after
-  Europe PMC returned 403, Karger sat behind a bot check and PubMed listed no PMC
-  copy). Methods and consequences are in Q1b above.
 - Which electron-dense boundaries Weynand's operator traced when "delineating"
   the BL. Not stated in the paper. Until this is known, our SEPARATION and their
   thickness are not proven to span the same structure.
@@ -300,4 +297,4 @@ number with no citation behind it), after 16.
   fit a cell on a page. Our work runs at 3.38-5.51 nm/px and excluded 15.61 as
   too coarse. So a third-party figure cannot serve as a measurement demo.
 - No lung-specific automated pipeline exists to compare against, so our
-  numbers have no external benchmark. Say that plainly.
+  numbers have no external benchmark.

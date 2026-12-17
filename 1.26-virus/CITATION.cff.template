@@ -1,0 +1,16 @@
+# TEMPLATE ONLY - rename to CITATION.cff after the authors have confirmed the fields below.
+# Nothing in this file has been confirmed except the project title used for this repository folder.
+cff-version: 1.2.0
+message: "If you use this repository, please cite it as below and acknowledge the data owners."
+title: "Beyond Diffusion: automatic discovery of single-virus motion phenotypes on cell surfaces"
+authors:
+  - family-names: "TODO-confirm"
+    given-names: "TODO-confirm"
+    # affiliation: "TODO"
+    # orcid: "TODO"
+# version: "TODO"
+# date-released: "TODO"
+# repository-code: "TODO (set only after the repository is published)"
+# license: "TODO - no licence has been chosen"
+# Acknowledge (organizer documentation names): Dario Conca and the Marta Bally lab, Umea University, as providers of the data.
+# The data owners have not reviewed this repository.

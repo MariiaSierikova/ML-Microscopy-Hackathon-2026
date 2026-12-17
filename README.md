@@ -7,6 +7,11 @@ This repository holds two projects from a team of EPFL students. They are submit
 | [`1.11-membrane/`](1.11-membrane) | 1.11 | **LaminaCaliper**: finds and measures the basement membrane in human lung electron microscopy images, and compares it with the expert's line |
 | [`1.26-virus/`](1.26-virus) | 1.26 | **Beyond Diffusion**: single-particle trajectory analysis (see the folder README for the question and the results) |
 
+## Team
+
+- Mariia Sierikova, EPFL: [LinkedIn](https://www.linkedin.com/in/mariia-sierikova-7950a224a?utm_source=share_via&utm_content=profile&utm_medium=member_ios)
+- Yasmina Siddiki, EPFL master's graduate: [LinkedIn](https://www.linkedin.com/in/yasmina-siddiki-310746331?utm_source=share_via&utm_content=profile&utm_medium=member_ios)
+
 ## Requirements
 
 **1.11-membrane** (Python 3.12; a laptop is enough, no GPU needed)

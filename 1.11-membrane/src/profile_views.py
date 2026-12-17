@@ -3,8 +3,9 @@
 No widths are measured here. Uses the same 200 points, directions and
 discard rules as profile_check.py, on the CLEAN image of Os80_IIb_05.
 
-Orientation rule: a profile is flipped so that the side with the higher
-background (median of the outer 50 nm) is always on the LEFT (negative nm).
+Orientation rule: one side per continuous piece of the mask centre line. Each profile votes
+for the side with the higher background (median of the outer 50 nm); the majority side of its
+piece is on the LEFT (negative nm) for every profile of that piece (same rule as app/core.py).
 """
 import csv
 
@@ -21,14 +22,27 @@ CROP_NM = 2000
 UPSCALE = 4  # each image pixel -> 4x4 output pixels, nearest neighbour
 
 
-def oriented_stack(rows, profs):
-    flipped = np.zeros(len(rows), bool)
+def piece_signs(rows, picks, segments):
+    """Returns (sg, sg_old): -1 where a profile is mirrored, per piece and per profile.
+    The sign of the normal from run_profiles is arbitrary, so the vote is taken on the side of
+    the piece (relative to its tangent) on which the background is brighter."""
+    old = np.array([-1.0 if r["bg_right"] > r["bg_left"] else 1.0 for r in rows])
+    side = np.ones(len(rows))
+    for i, (r, (si, j)) in enumerate(zip(rows, picks)):
+        path = segments[si]
+        tr, tc = path[min(j + 15, len(path) - 1)] - path[max(j - 15, 0)]
+        side[i] = 1.0 if old[i] * (tc * r["normal_r"] - tr * r["normal_c"]) >= 0 else -1.0
+    piece = np.array([si for si, _ in picks])
+    majority = {si: 1.0 if side[piece == si].sum() >= 0 else -1.0 for si in np.unique(piece)}
+    sg = np.where(side == np.array([majority[si] for si in piece]), old, -old)
+    return sg, old
+
+
+def oriented_stack(rows, profs, picks, segments):
+    sg, _ = piece_signs(rows, picks, segments)
     out = profs.copy()
-    for i, r in enumerate(rows):
-        if r["bg_right"] > r["bg_left"]:
-            out[i] = profs[i][::-1]
-            flipped[i] = True
-    return out, flipped
+    out[sg < 0] = profs[sg < 0, ::-1]
+    return out, sg < 0
 
 
 def save_montage(stack, t_nm, mw, title, path):
@@ -115,9 +129,9 @@ def main():
 
     used = np.array([r["reason"] == "" for r in rows])
     mw = np.array([r["mask_width_nm"] for r in rows])
-    stack, flipped = oriented_stack(rows, profs)
-    print("orientation rule: flip so that the side with the higher background "
-          "(median of outer 50 nm) is on the left")
+    stack, flipped = oriented_stack(rows, profs, picks, segments)
+    print("orientation rule: one side per centre-line piece, majority of the brighter "
+          "background (median of outer 50 nm) on the left")
     print(f"flipped: {flipped[used].sum()} of {used.sum()} used profiles "
           f"({flipped.sum()} of all 200)")
 

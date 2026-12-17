@@ -2,7 +2,8 @@
 images and the 1 masked SBF-SEM image. No new method, no width measurement.
 
 Per image: 200 points, same directions, same discard rules, CLEAN image,
-orientation rule = higher-background side on the left.
+orientation rule = one side per centre-line piece (majority of higher background
+on the left), see profile_views.piece_signs.
 """
 import csv
 
@@ -15,10 +16,11 @@ from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
 
 from profile_check import ROOT, OUT, EV1, EV2, trace_segments, pick_points, run_profiles
-from profile_views import oriented_stack, save_montage, save_summary
+from profile_views import oriented_stack, piece_signs, save_montage, save_summary
 
-TEM = ROOT / "data/NOMAD/TEM_nxs_files"
-SEM = ROOT / "data/NOMAD/SEM_nxs_files"
+from profile_check import DATA_ROOT   # honours the LAMINA_DATA env var
+TEM = DATA_ROOT / "NOMAD/TEM_nxs_files"
+SEM = DATA_ROOT / "NOMAD/SEM_nxs_files"
 CASES = [(f"TEM {n}", TEM / f"Os80_IIb_{n}_Basallamina.nxs", TEM / f"Os80_IIb_{n}.nxs")
          for n in ("05", "11", "17", "26")]
 CASES += [("TEM 28", TEM / "Os80_IIb_28_Basallmina.nxs", TEM / "Os80_IIb_28.nxs")]
@@ -58,7 +60,8 @@ def analyse(name, annot, clean):
     rows, profs, t_nm = run_profiles(img, mask, px, segments, picks, dist)
     used = np.array([r["reason"] == "" for r in rows])
     mw = np.array([r["mask_width_nm"] for r in rows])
-    stack, flipped = oriented_stack(rows, profs)
+    stack, flipped = oriented_stack(rows, profs, picks, segments)
+    sg, sg_old = piece_signs(rows, picks, segments)
     idx = [int(np.argmin(np.abs(t_nm - x))) for x in XS]
     s = stack[used]
     mean = s.mean(0)
@@ -68,6 +71,7 @@ def analyse(name, annot, clean):
     tr, dm = ink_check(mask, img)
     tr_a, dm_a = ink_check(mask, img_a)
     return dict(name=name, px=px, n_used=int(used.sum()), n_flip=int(flipped[used].sum()),
+                n_reoriented=int((sg != sg_old)[used].sum()),
                 mw_med=float(np.median(mw)), vals=vals,
                 contrast=vals[2] - (vals[0] + vals[4]) / 2,
                 c_se=c.std(ddof=1) / np.sqrt(len(c)),
@@ -76,12 +80,12 @@ def analyse(name, annot, clean):
 
 
 def print_table(res):
-    print(f"{'image':9s} {'px nm':>6s} {'used':>4s} {'flip':>4s} {'maskW':>6s} | "
+    print(f"{'image':9s} {'px nm':>6s} {'used':>4s} {'flip':>4s} {'reor':>4s} {'maskW':>6s} | "
           + " ".join(f"{x:>6d}" for x in XS)
           + f" | {'0-mean(±150)':>13s} {'±SE':>5s} | ink: clean tex/dGrey  annot tex/dGrey")
     for r in res:
         tr, dm, tr_a, dm_a = r["ink"]
-        print(f"{r['name']:9s} {r['px']:6.2f} {r['n_used']:4d} {r['n_flip']:4d} "
+        print(f"{r['name']:9s} {r['px']:6.2f} {r['n_used']:4d} {r['n_flip']:4d} {r['n_reoriented']:4d} "
               f"{r['mw_med']:6.0f} | " + " ".join(f"{v:6.1f}" for v in r["vals"])
               + f" | {r['contrast']:+13.1f} {r['c_se']:5.1f} |"
               f"      {tr:4.2f} / {dm:+5.1f}      {tr_a:4.2f} / {dm_a:+5.1f}")
@@ -126,7 +130,7 @@ def main():
             ax.fill_between(t_nm, m - se, m + se, color=colors[k], alpha=0.2)
             ax.plot(t_nm, m, color=colors[k], lw=2, label=f"{lab}, n={g.sum()}")
     ax.axvline(0, color="0.3", ls=":", lw=1)
-    ax.set_xlabel("position across membrane (nm); higher-background side on the left")
+    ax.set_xlabel("position across membrane (nm); left = the piece's brighter side")
     ax.set_ylabel("grey level (mean ± SE)")
     ax.set_title("9 TEM images pooled: narrow vs wide mask")
     ax.legend(frameon=False, fontsize=8)
@@ -147,13 +151,13 @@ def main():
 
     with open(OUT / "profile_all.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["image", "px_nm", "used", "flipped", "mask_width_median_nm"]
+        w.writerow(["image", "px_nm", "used", "flipped", "reoriented_vs_per_profile", "mask_width_median_nm"]
                    + [f"mean_at_{x}nm" for x in XS]
                    + ["centre_minus_pm150", "se", "clean_tex_ratio", "clean_dgrey",
                       "annot_tex_ratio", "annot_dgrey"])
         for r in res + [sem]:
             w.writerow([r["name"], f"{r['px']:.3f}", r["n_used"], r["n_flip"],
-                        f"{r['mw_med']:.1f}"] + [f"{v:.2f}" for v in r["vals"]]
+                        r["n_reoriented"], f"{r['mw_med']:.1f}"] + [f"{v:.2f}" for v in r["vals"]]
                        + [f"{r['contrast']:.2f}", f"{r['c_se']:.2f}"]
                        + [f"{v:.3f}" for v in r["ink"]])
     print("\nsaved: results/narrow_vs_wide.png, results/sem_straightened.png, "

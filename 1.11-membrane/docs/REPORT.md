@@ -83,7 +83,7 @@ Also failed:
    - Only 4 images per pixel group, so differences between images are not tested.
 
 ## 7. How to reproduce
-All scripts are in `1.11-membrane/`. Run them with `/Users/imasha/miniforge3/envs/hack/bin/python <script>` from that folder.
+They are in `experiments/` and `archive/`; see `experiments/README.md` for how to run them.
 
 | script | what it needs | what it writes | run time |
 |---|---|---|---|
@@ -235,7 +235,7 @@ line_width_nm -0.137 | sep_sd_run_nm -0.117 | dir_turn_deg_200nm -0.049 | textur
 - Hand-made detectors v1–v4: false length ≤ 30% and Dice ≥ 0.5 × ceiling. All four failed.
 - v5 criteria, in `results/detector_v5_criteria.json`, written before training:
   - **PRIMARY:** the median SEPARATION along the predicted mask (rule b, native pixels) agrees with the median along the doctor's mask within 15 nm, and their bootstrap CIs overlap, on ≥ 2 of 3 TEST images.
-  - **SECONDARY:** Dice ≥ 0.40 and Dice/ceiling ≥ 0.55.
+  - **SECONDARY:** Dice ≥ 0.40 and Dice/ceiling ≥ 0.55. **SUPERSEDED (2026-12-16, P2) by SECONDARY_v2** (mean centreline F1@50 over the 3 TEST images ≥ 0.50 AND area_ratio ≤ 3 on every TEST image; `results/p2_metric/p2_metric_criteria.json`). Reason: P1 showed the 0.79 ceiling belongs to band detectors only, so raw Dice and F1@50 are reported instead.
   - **SANITY:** band area ≤ 10%.
 
 **Labels.** Brush mask = positive, everything else = negative. The negatives may contain membrane the doctor did not mark. The 20-crop audit found 0 of 20 such cases, which is reassuring but covers only 20 of 26 024 segments.
@@ -272,3 +272,121 @@ Numbers: `results/detector_v5_results.csv`; verdicts: `results/detector_v5_outco
 - **Pixel size:** the U-Net trains and predicts at 5.51 nm (3.38 nm images are downsampled).
 - **Ceiling corrected:** the old ceiling (band of SEPARATION width, mean 0.78) is a ceiling for band detectors only. A band of the brush's own width along the doctor's centre line gives 0.88–0.98. Dice/ceiling in sections 12–13 is therefore flattering; report raw Dice.
 - **Verdict:** works as a diagnostic. TEM 46 failure remains unexplained (M3 "looks different" is the leading candidate). Files: `results/p1_diag/`.
+
+## 15. P2: tolerance-based centreline metric; re-score of the frozen v5 (2026-12-16, `metric_v2.py`, `rescore_v5_p2.py`, seed 0, ~1 min)
+- **Run:** criteria written first (`p2_metric_criteria.json`), then a synthetic self-test (shifted, gapped, fat, noisy, thin copies of an 84 nm sinusoidal band), then the frozen U-Net (checkpoint 3000, threshold 0.9) on held-out TRAIN 38, then the 3 stored TEST predictions. No training, no new threshold. Scored on the 5.51 nm grid with the tolerance in nm, so it is the same physical distance on every image; SEPARATION is not recomputed. TEST 39/44/46 chose nothing: no threshold, tolerance or model was selected with them. 50 nm comes from the brush width (84 nm) and the line separation (117-135 nm), not from any test result.
+- **Synthetic GO/NO-GO:** G1 PASS, G2 PASS (F1@50 0.00 at 80 and 200 nm), G3 PASS (recall -18.8 points, precision 1.00), G4 PASS (precision 0.31, recall 1.00), G5 PASS (fat and thin both F1@50 1.00, Dice 0.51 vs 0.10; fat has area_ratio 2.96, so area_ratio is always reported). Note: F1 is a cliff at the tolerance (1.0 at 40 nm, 0.0 at 60 nm), Dice a slope; `p2_synthetic_checks.csv`.
+- **v5 re-score** (`p2_v5_rescore.csv`; F1@50 / Dice): native 3.38 nm group, TEST: 44 0.75 / 0.56, 46 0.20 / 0.15 (mean F1@50 0.48). Native 5.51 nm group: 38 held-out TRAIN 0.76 / 0.60; TEST 39 0.25 / 0.19. Where v5 finds the membrane (38, 44) it is within 50 nm for about 75% of the line, so Dice 0.56-0.60 understated the localisation; on 39 and 46 recall is 0.13-0.17, so the metric agrees with Dice that they are mostly missed. Max TEST area_ratio 0.56 (under-detection, not fat predictions).
+- **SECONDARY_v2 on v5 (descriptive, not a new experiment):** mean F1@50 over the 3 TEST images 0.40 < 0.50, area_ratio OK. Pre-registered for P3.
+- **Verdict:** metric works (G1-G5 pass). v5 re-score: localisation good on 2 of 4 images, fails on 39 and 46; the failure on 46 stays unexplained. Figure: `figures_final/10_metric_v2.png`.
+
+## 16. P3: detector v6 (2026-12-16, `detector_v6.py`, seed 1, ~2.5 h; criteria `results/p3_v6/v6_criteria.json` written before stage T0)
+- **Run:** T0 grid study (TRAIN only), 5 leave-one-image-out U-Nets (v5 architecture, 3000 iterations, new scale augmentation 0.7-1.3), out-of-fold maps with 8-fold TTA, frozen DINOv2 ViT-S/14 features (14 px patch = 77 nm on the 5.51 nm grid, so context only, not fine position), logistic and MLP heads, fixed 0.9 vs coverage-matched threshold (c = 1.52% = TRAIN median mask share). All scores on the 5.51 nm grid, tolerance 50 nm; groups by native pixel size are not pooled in the figure (the gates pool the 5 TRAIN images because the task fixes them that way).
+- **T0:** detection grid 5.51 nm wins (mean F1@50 0.123 vs 0.014 for 3.38 nm, two held-out images, 1500 iterations); caveat: both grids were under-trained at 1500 iterations (stage A at 3000 iterations reaches 0.43), so this is a statement about the short-training regime. `v6_grid_study.csv`.
+- **Gates (TRAIN leave-one-out, mean F1@50):** baseline (single-pass out-of-fold, 0.9) 0.427; v6a (TTA) 0.442 (+0.015, T3 needs +0.05: FAIL); v6b (best head, logistic) 0.385 (T1 needs 0.477: FAIL; DINOv2 gain over v6a -0.056); T2 rule: fixed 0.413 vs coverage 0.410, a tie, fixed locked. Per group (fixed): 5.51 nm 0.51 / 0.52 / 0.39 and 3.38 nm 0.30 / 0.32 / 0.38 for baseline / v6a / v6b. `v6_train_loo.csv`.
+- **TEST not opened** (T1 and T3 both fail); no TEST number exists for v6, SECONDARY_v2 and PRIMARY were not evaluated, and the P5 atlas will use v5. TEST images 39, 44 and 46 chose nothing: no grid, threshold, head, model or feature was selected with them.
+- **What it shows:** on TRAIN the out-of-fold map at 0.9 over-detects on 11, 17, 26 (area_ratio 3.9, 4.6, 7.5; doctor may also have left real membrane unmarked) and under-detects on 28 (0.38), so the operating point differs per image and neither a fixed threshold nor a fixed coverage fixes it; the coverage rule assumes a similar amount of membrane per image, while the doctor's mask share on TRAIN ranges 0.9-4.0%. The P2 under-detection on TEST 39/46 was not reproduced as the dominant error on TRAIN. The effect of the scale augmentation alone was not separated (no run without it).
+- **Verdict:** fails (negative result: no tested ingredient earned a +0.05 gain); why v5 fails on TEST 39 and 46 stays unexplained. Deviations: DINOv2 runs in a child process (it segfaults after sklearn is imported), the MLP head runs on MPS, stages D and E were rerun once after a CPU `randperm` hang (heads are deterministic). Figure `figures_final/11_detector_v6.png`.
+
+
+## Recovery of rejected positions, v1 (2026-12-16, TRAIN only) - NEGATIVE
+- Ran `app/recover_v1.py`: re-search rejected positions (runs of 1-3) in a window predicted by neighbours; control = plain interpolation. Criteria fixed first (`results/app_recover/criteria_v1.json`).
+- Coverage: not measured 26/23/24/37/23% -> 19/15/13/30/16% (TEM 11/17/26/28/38); G7a fails on TEM 28. Median moves <= 3.5 nm; IQR at most 4% narrower.
+- Erased-membrane test: forced search still finds "lines" at 31% (TEM 17) and 18% (TEM 38), limit 15%; the normal rule itself accepts 67% and 60% of erased positions. Arm A stays off.
+- Interpolation passes coverage, median and IQR gates, so those gates cannot detect invented values. App-0.6 now warns about unmeasured stretches >= 100 nm; `core.py` unchanged. Details: `results/app_recover/report_recover_v1.md`.
+
+## Operator repeatability (2026-12-16, TEM 17 and 38, one operator, 5 lines each)
+- `operator_study_v1.py`; expert line re-measured first: 115.36 / 124.07 nm, core unchanged.
+- Median 114.7 +/- 1.7 and 91.3 +/- 2.7 nm; not measured 30 +/- 4% and 14 +/- 2%; lines about 4 um. Not blind, so a lower bound.
+- TEM 38 is 32.8 nm below the expert line, but on the same stretches the expert line reads 92.4 nm: the gap is WHICH membrane was measured, not how it was drawn.
+- Verdict: redrawing the same stretches is repeatable; choice of stretches is a large, separate source of variation. `results/operator_study/report_operator.md`.
+
+## Doctor's line on the comparison screen (app-1.3, 2026-12-17)
+- Added the doctor's line (dashed, on by default) and the painted band (off) with the brush-size sentence; only where an annotation exists.
+- Doctor and detector medians from `nm_check`, always as a pair: same stretches (0.1-6.8 nm apart) and whole lines (TEM 28: 166.8 vs 140.5). No median for filter or hybrid.
+- Slide figure regenerated (old kept as `_v1`). `results/app_compare/report_app_compare.md`.
+
+## Comparison screen for the three line finders (app-1.2, 2026-12-17)
+- Three checkboxes (detector / ridge filter / hybrid) on one image with their scores: F1 0.721 (V2 0.738), F1 0.215 [0.151-0.268] against a 0.530 bar, hybrid better on 0 of 5.
+- Filter pixels and hybrid coverage reproduce P3g and nm_check exactly; 1-3 s per method on TRAIN images, about 13 s on the 15.61 nm image. Upload path works (by script, not the OS file window).
+- The filter draws lines all over the field and the membrane's two sides, not its middle; the network draws far fewer. `results/app_compare/report_app_compare.md`.
+
+## Automatic membrane proposal in the app (app-1.1, 2026-12-17)
+- Button proposes a centreline (P3d V1, leave-one-out model that never saw the image); editable; measured only on request. 0.5-2.1 s per image.
+- Unedited proposals reproduce `nm_check` medians exactly. Valid only in part: at 5.51 nm agreement on matched stretches (0.1-6.8 nm; TEM 28 whole line 141 vs 167); at 3.38 nm random lines do as well.
+- Hybrid excluded: failed its gate G14 (0 of 5). The detector also failed G13b at 3.38 nm; the screen says so. `results/app_auto/report_app_auto.md`.
+
+## Brush width and the third line (2026-12-17)
+- `brush_check_v1.py`: across the stroke the masks are 14 px (11, 17, 38, 39), 27 px (26, 28, 44, 46), 9 px (05); G12 passes. Width is a tool setting; do not re-split detector results by brush (confounded with pixel size).
+- `third_line_v1.py` (user's hypothesis, stated before the test): a 3-sigma dip within 20 nm of the expert line in 53/28/12/13/15% of profiles (17/26/11/28/38), random places 52/45/19/16/25%. G11 does not fire: no third line found.
+- Together: the expert's stroke is a pointer to the two-line structure; its width says nothing about thickness, and there is no evidence that it points at a middle dark line.
+- Dice against brush masks partly measures the brush (perfect 13 px band: 0.94-0.98 vs 0.58-0.66). `results/brush/report_brush_and_third_line.md`.
+
+## Mask width vs structure (2026-12-17) - G10 not fired, test weak
+- `narrow_wide_v1.py`: narrow vs wide third within each TRAIN image; trough distance larger by > 20 nm on 1 of 5 (needed 3). Widths differ only 2-7 nm within an image.
+- After the test: the width is a brush of 13 or 26 image pixels (9 on 05); 3.3x = 2 (brush) x 1.63 (pixel size).
+- "Troughs at -50/+55 for narrow and wide" does not reproduce: the widest quarter has a flat floor (lowest at -90/+104). `profile_all.csv` and `narrow_vs_wide.png` regenerated (values at +/-70, 150 nm moved by up to 8 grey). CLAUDE.md updated (approved); see `results/figures_final/report_narrow_wide.md`.
+
+## Figure 1: one side per centre-line piece (2026-12-17)
+- Figure 1's orientation (`sens_window.py`, also `profile_all.py`) now follows `app/core.py`: majority per mask piece. Applied to all images, TEST 39/44/46 included; nothing tuned after seeing them.
+- Trough distance 3.38 nm: 118 -> 116 nm; 5.51 nm: 98 -> 104 nm (gap to Figure 4 37 -> 31 nm). Depths 19.6/15.9 -> 19.1/15.1 and 8.6/11.0 -> 10.3/9.6. Averaged troughs need not equal the per-profile median.
+- Figures 2, 4, 5 numbers and `separation_ruleb.csv` unchanged. Table: `results/figures_final/orientation_change.md`. Renamed 13_app_recenter.png -> 16_app_recenter.png. `verify_core` re-run: CSV identical to app_core.
+
+## Traced length (2026-12-16/17, expert lines, TRAIN) - no minimum found
+- `traced_length_v1.py`: median of every sub-stretch of 0.5-8 um; 5th-95th percentile within +/-5 nm of the whole line was not reached (TEM 17 only at 8 of 10.5 um, not informative).
+- At 4 um the spread is -14/+10 nm (TEM 26) to -33/+39 nm (TEM 38).
+- Control `traced_length_control_v1.py` (windows inside one piece): G9 does not fire (narrower by >30% on 1 of 5 images), so joining pieces did not create the spread.
+- core-0.5 / app-1.0: side orientation now one per piece; all measured values identical; app shows the traced length. `results/traced_length/report_traced_length.md`.
+
+## P3g: training-free detector, ridge filter + geometry (2026-12-17, `p3g_method.py`, seed 0, 6 min) - NO-GO
+- 6 parameters fitted leave-one-image-out on TRAIN, 200 block bootstraps, criteria written first (`results/p3g/criteria_p3g.json`); TEST not opened.
+- F1@50 0.215 (0.151-0.268) vs bar 0.530 (best U-Net 0.738); 3.38 nm: 0.237, 5.51 nm: 0.201. G8a, G8b, G8c fail; G8d, G8e pass.
+- All folds chose a 13 nm scale (the two dark lines, about 55 nm either side of the expert's centre line); every bootstrap range is wider than the spread across folds.
+- Verdict: fails. Post-hoc code check: one synthetic line F1 1.00, two flanking lines 0.00. Report: `results/p3g/report_p3g.md`.
+
+## Nanometre check: detector line vs expert line (2026-12-17, `nm_check_v1.py`, `hybrid_v1.py`, seed 0, 6 min)
+- Nothing trained; P3d V1 out-of-fold maps, TRAIN only, matched stretches, 50 random lines per image, gates written first. F1 0.738 is V2 w=0.3; V1 is 0.721.
+- G13a passes (expert vs detector median within 7 nm on 5/5: 0.1-6.8), G13c passes, **G13b fails** on both 3.38 nm images: agreement is uninformative there, not a win.
+- At 3.38 nm/px random lines read 106-110 nm vs expert 108-112: the median alone is not evidence of membrane. At 5.51 nm/px random-line gaps start at 21-33 nm (10th percentile).
+- Hybrid (detector + P3g ridge lines): G14 fails, 0/5; both flanks found at only 12-26% of positions. Report: `results/nm_check/report_nm_check.md`.
+
+## Three means, two states, two sides (2026-12-17, `means_and_modes_v1.py`, seed 0, expert lines, TRAIN)
+- Median / arithmetic / harmonic (nm), 17, 26 | 11, 28, 38: 115/121/103*, 111/115/82** | 124/135/119*, 167/171/151, 124/133/116. *G15 fails (rejected places probably thicker). **one 0.8 nm reading; 100 without it.
+- Correlation length 0.025-0.150 um (random lines 0.025). Two states: not shown in either group (864, 1384 positions; dip p 0.21, 0.54).
+- Two sides differ: G17 fails, 1 of 5 (TEM 11 depth). Prediction came from 1981 rat literature read before the test.
+- Report: `results/means_modes/report_means_modes.md`.
+
+## Five measurements (2026-12-17, `measure5_v1.py`, seed 0, TRAIN; ruler unchanged)
+- Sub-pixel: 1 reading (0.84 nm, TEM 26; a fit slides onto the other dip). Harmonic TEM 26 81.8 -> 99.6; medians unaffected. Minimum-distance rule proposed, not applied.
+- Rejection bias **material** (G18): filling rejected places from neighbours raises medians by 0.7-8.8 nm (TEM 11, 28 above 7). A sensitivity estimate, not a correction; published medians are probably low.
+- Orthogonal intercepts (Viana 2022 factors) agree with the ruler within 11 nm (G19 pass). No curvature link (G20 fail). 200-500 nm similarity not confirmed on operator lines (G21 fail; stays post hoc on expert lines).
+- Report with the list of affected files: `results/measure5/report_measure5.md`.
+
+## Four prototypes (2026-12-17, app-1.4, `app/prototypes.py`, `app/gap_floor_v1.py` seed 0, 6 min) - RUN; floor is poor
+- Measured-width mask, TEM 38: median 127 nm; Dice with the brush band 0.45 (0.58 shared; centred bands max 0.72). Edges ragged: 1 in 10 neighbouring pixels differs > 41 nm.
+- Continuity floor (erased gaps, run >= 100 nm flagged in >= 80%): 1000 nm at 5.51 nm px (intact 17%); NOT reached at 3.38 (38% at 1000 nm). "Any refused place" flags intact membrane 58-63% of the time.
+- Two maps (unreadable; outside P5-P95) and a one-page fingerprint: work as tools, no new pattern shown. verify_core identical, core.py unchanged. `results/prototypes/report_prototypes.md`.
+
+## Mask display options, brush check (2026-12-17, app-1.5, `smooth_test_v1.py`, `brush_vs_membrane_v1.py`)
+- Running median 100 nm on synthetic truth: P90 width error down 1.6-3.3x in all six cases (WORKS as display); filling short refusals painted 12-40% of true-gap places (hides breaks). Both off by default.
+- Brush vs light zone between the dark lines: ratio 0.73-1.55 (close on TEM 11, 38); brush constant along a stroke. "Says nothing about thickness" is too strong.
+
+## Width map and a kidney test (2026-12-17, app-1.6, `width_map_test_v1.py`, `kidney_try_v1.py`)
+- Thicker/thinner map (median over 300 nm, +/-25%): drawn patches found 100%, false 0% (faint lines 43%); doctor vs automatic line r 0.85-0.92; random lines also get colours (8-25% of places). WORKS as a map of the two-line distance, not proven thickness.
+- Mouse kidney (Wellcome B0008764, CC BY 4.0, 6.59 nm/px from the author's text; lines placed by Claude): membrane is one dark band; ruler reads 40%, its "lines" sit at -100/+88 nm; lung detector 0 pieces. FAILS to transfer. `results/other_organs/report_kidney.md`.
+
+## One-dark-band membranes (2026-12-17, app-1.7, `app/other_membranes.py`, `one_band_test_v1.py`, seed 0)
+- Inversion + unchanged ruler: FAILS the pass mark (single places off 11-40 nm; on kidney random lines give the same median).
+- Width of the dark band (v3; v1, v2 failed): PASSES on test pictures (1-4 nm); kidney 78 nm, 95% read vs 40-49% on random lines. One image, no expert, dark band only. Experimental.
+
+## Held-out test and app-2.0 (2026-12-17, `test_final_v1.py`, `flag_check_v1.py`, seed 0)
+- TEM 39/44/46, frozen tools: auto line vs doctor on matched stretches +4.4 / +2.4 / -4.5 nm; F1 0.64 / 0.93 / 0.58; TEM 39 pass mark MET; TEM 46 weak (random further off only 70%).
+- Flags: long thick/thin stretches 1.3 per 10 um on membrane vs 0.2 on random lines; break flag finds 38-68% of 500 nm erased gaps, 7-12% of intact too. New one-path interface. `results/app2/report_app2.md`.
+
+## Demo rehearsal: two bugs fixed, scale bars (2026-12-17)
+- Detector resampled images whose pixel size was near but not equal to 5.51 nm; a clicked scale bar (5.79 nm, TEM 38 .TIF) left 3 um of membrane instead of 17. Now used as is within 10%: 17.0 um. Dataset files unaffected.
+- The new Compare tab marked the doctor's line as seen on every load; now only when ticked. Scale bar on every picture. Guide: `PRESENTATION.md`.
+
+## Speed, micro sign, video script (2026-12-17, `app/parallel.py`)
+- Only the open tab is computed; traced lines are measured on 6 cores. TEM 44 first open 33 -> 4 s, mask step 22.7 -> 6.8 s. Checked: ruler results exactly equal to core.measure_lines (TEM 38, 44, both steps, edge cases); all screen numbers and flags identical before and after. core.py unchanged.
+- "µm" on the mask overview fixed. `VIDEO_2MIN.md` written.

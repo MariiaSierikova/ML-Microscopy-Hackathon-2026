@@ -11,6 +11,7 @@ from skimage.morphology import skeletonize
 import separation as sep
 from profile_check import OUT, trace_segments, pick_points, run_profiles
 from profile_all import CASES, SEM_CASE, load
+from profile_views import piece_signs
 
 WINDOWS = (150, 200, 250)
 N_BOOT = 200
@@ -24,7 +25,7 @@ def prepare(case):
     picks, _ = pick_points(segments, mask.shape)
     dist = ndi.distance_transform_edt(mask)
     rows, profs, t_nm = run_profiles(img, mask, px, segments, picks, dist)
-    sg = [-1.0 if r["bg_right"] > r["bg_left"] else 1.0 for r in rows]
+    sg = piece_signs(rows, picks, segments)[0]        # one side per centre-line piece
     sig = [sep.point_noise(img, r["row"], r["col"], px) for r in rows]
     P = np.array([np.interp(s * sep.GRID, t_nm, p) for s, p in zip(sg, profs)])
     return dict(name=name, px=px, img=img, rows=rows, profs=profs, t_nm=t_nm, sg=sg,

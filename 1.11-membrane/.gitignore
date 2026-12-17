@@ -1,0 +1,12 @@
+# The NOMAD dataset is not redistributed here (see README -> Getting the data)
+data/
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+# macOS
+.DS_Store
+# run artefacts
+*.log
+*.npy

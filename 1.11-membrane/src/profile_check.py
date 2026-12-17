@@ -5,6 +5,7 @@ centre line of the hand-drawn mask of image Os80_IIb_05.
 Read-only on data/. Writes results/profile_check_*.png and profile_check.csv.
 Run from the repo root or from 1.11-membrane/.
 """
+import os
 from pathlib import Path
 
 import h5py
@@ -16,7 +17,12 @@ from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data/NOMAD/TEM_nxs_files"
+
+# The NOMAD dataset is not redistributed with this repository. Point
+# LAMINA_DATA at your own copy (the folder that holds NOMAD/), or place it
+# at <repo>/data/.  See README.md -> "Getting the data".
+DATA_ROOT = Path(os.environ.get("LAMINA_DATA", ROOT / "data"))
+DATA = DATA_ROOT / "NOMAD/TEM_nxs_files"
 OUT = ROOT / "results"
 OUT.mkdir(exist_ok=True)
 
@@ -242,7 +248,8 @@ def main():
     bl = np.array([r["bg_left"] for r in rows])[ok]
     br = np.array([r["bg_right"] for r in rows])[ok]
     print(f"background (used profiles, mean): left {bl.mean():.1f}, right {br.mean():.1f}, "
-          f"signed L-R {np.mean(bl-br):+.1f} (side is random, expect ~0), "
+          f"signed L-R {np.mean(bl-br):+.1f} (left/right here is the raw profile direction, before "
+          f"any orientation; the side is later fixed per centre-line piece), "
           f"mean |L-R| {np.mean(np.abs(bl-br)):.1f}, median |L-R| {np.median(np.abs(bl-br)):.1f}")
     d = np.array([r["depth"] for r in rows])[ok]
     print(f"dip depth (smaller side), median: {np.median(d):.1f} grey levels")

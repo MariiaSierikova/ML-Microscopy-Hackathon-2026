@@ -624,7 +624,6 @@ Three directions follow from what this project found. None is implemented or val
 ### 15.1 Structure
 ```
 README.md                    this file
-CITATION.cff.template        citation template (authors: Yasmina Siddiki, Mariia Sierikova)
 environment.yml / requirements.txt   versions installed on the analysis machine
 .gitignore
 docs/                        STAGES.md (stage → scripts → inputs → outputs → status), REPRODUCIBILITY.md,

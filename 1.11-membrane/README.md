@@ -331,6 +331,10 @@ python app/verify_core.py
 
 See the [scientific report](docs/COMPLETE_REPORT.md) for further experimental descriptions and validation details.
 
+## Literature grounding with Valency
+
+Four questions that our own data could not answer were put to Valency (semantic search over about 41.5 million PubMed records plus arXiv, bioRxiv and medRxiv). Asked the same question in the same words, Valency returned the one paper with the key number (Weynand 1999) that PubMed keyword search and a second semantic tool did not. Five queries and about ten minutes changed five statements in our report, corrected one overstatement of our own, raised the claims backed by a linked source from 4 to 16, and showed that all nine published pipelines we found target the kidney, none the lung. Method, queries, baseline comparison and limits: [docs/literature_valency.md](docs/literature_valency.md).
+
 ## Limitations
 
 - **Physical interpretation:** the measured inter-boundary separation has not been established as true basement membrane thickness. The anatomical identity of the two dark boundaries remains uncertain.

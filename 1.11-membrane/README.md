@@ -304,7 +304,7 @@ Whole-line results also depend on which stretches were detected or selected. The
 
 Early rule-based detectors produced large numbers of false detections because the two-boundary intensity pattern is not specific to the basement membrane. This motivated the use of a neural network for localisation and a separate deterministic procedure for measurement.
 
-The unsuccessful approaches and exploratory results are documented in the [scientific report](docs/REPORT.md). Not all intermediate output files are distributed in this repository.
+The unsuccessful approaches and exploratory results are documented in the [scientific report](docs/COMPLETE_REPORT.md). Not all intermediate output files are distributed in this repository.
 
 ### 5. Continuity and experimental kidney analysis
 

@@ -25,7 +25,7 @@
 
 <p align="center"><img src="results/final_interaction_patterns_v1/figures/fig1_transition_fingerprints.png" width="85%" alt="Transition fingerprints of motion-state sequences by condition"></p>
 
-> **Status of this repository: local draft, not yet published.** Authorship, licence and permission to redistribute derived tables are **not yet decided** (see [`docs/DATA_AVAILABILITY.md`](docs/DATA_AVAILABILITY.md)). The organizer data are **not** included.
+> **Authors:** Yasmina Siddiki and Mariia Sierikova (EPFL). Licence: MIT, see the repository root. Developed during the hackathon. The organizer data are **not** included.
 > All findings are **exploratory**. Nothing here establishes virus attachment, detachment, internalisation, infectivity or a molecular mechanism: the data are positions of particles, not molecular events.
 > The analysis code is included in full, but the pipeline has **not** been re-run from this repository copy (see [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md)).
 
@@ -624,7 +624,7 @@ Three directions follow from what this project found. None is implemented or val
 ### 15.1 Structure
 ```
 README.md                    this file
-CITATION.cff.template        citation placeholders (authorship NOT confirmed)
+CITATION.cff.template        citation template (authors: Yasmina Siddiki, Mariia Sierikova)
 environment.yml / requirements.txt   versions installed on the analysis machine
 .gitignore
 docs/                        STAGES.md (stage → scripts → inputs → outputs → status), REPRODUCIBILITY.md,

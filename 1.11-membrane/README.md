@@ -1,4 +1,5 @@
 # LaminaCaliper — Task 1.11: Basement membrane analysis
+**Team MicroGirls:** Mariia Sierikova and Yasmina Siddiki (EPFL). See the [team section](../README.md#team) of the repository README.
 
 **Automatic membrane localisation and quantitative measurement in transmission electron microscopy (TEM) images.**
 
@@ -328,7 +329,7 @@ $env:PYTHONPATH = "app;src"
 python app/verify_core.py
 ```
 
-See the [scientific report](docs/REPORT.md) for further experimental descriptions and validation details.
+See the [scientific report](docs/COMPLETE_REPORT.md) for further experimental descriptions and validation details.
 
 ## Limitations
 
@@ -354,7 +355,7 @@ See the [scientific report](docs/REPORT.md) for further experimental description
 ├── models/          # Detector checkpoints
 ├── figures/         # Selected project figures
 ├── results/         # Stored numerical results and supporting runtime files
-├── docs/            # Report, presentation, video script and literature notes
+├── docs/            # Report and literature notes
 ├── tests/           # Verification-related files
 ├── environment.yml
 └── README.md
@@ -362,9 +363,7 @@ See the [scientific report](docs/REPORT.md) for further experimental description
 
 Further documentation:
 
-- [Scientific report and experimental history](docs/REPORT.md)
-- [Presentation and demo guide](docs/PRESENTATION.md)
-- [Two-minute video script](docs/VIDEO_2MIN.md)
+- [Scientific report and experimental history](docs/COMPLETE_REPORT.md)
 - [Literature notes](docs/literature_valency.md)
 - [Selected figures](figures/)
 - [Stored results](results/)

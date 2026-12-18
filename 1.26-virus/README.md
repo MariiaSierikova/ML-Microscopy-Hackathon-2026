@@ -1,5 +1,4 @@
-# Beyond Diffusion — automatic discovery of single-virus motion phenotypes on cell surfaces
-
+# 1.26 Fingerprinting and characterisation of viral attachment
 *Unsupervised, multi-fingerprint analysis of 77,184 single-particle trajectories of SARS-CoV-2 (Wuhan, Omicron) and human coronavirus NL63 on Calu-3 and LLC-MK2 cells.*
 
 ## Project summary
